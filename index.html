@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChemDaily – EB Chemistry</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1c2333;--ac:#2f6fed;--ok:#1f9d55;--bad:#d64545}
+@media(prefers-color-scheme:dark){:root{--bg:#12151d;--card:#1c2130;--tx:#e8ecf5}}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);display:flex;justify-content:center}
+main{width:100%;max-width:560px;padding:16px}
+.card{background:var(--card);border-radius:14px;padding:18px;box-shadow:0 2px 8px #0002}
+.lvl{font-size:.8rem;color:var(--ac);font-weight:700}
+input{width:100%;box-sizing:border-box;font-size:1.1rem;padding:12px;border-radius:10px;border:2px solid #8884;background:var(--bg);color:var(--tx)}
+button{margin-top:10px;font-size:1rem;padding:10px 16px;border:0;border-radius:10px;background:var(--ac);color:#fff}
+button.g{background:#8886}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.bar{height:6px;background:#8883;border-radius:3px;margin-bottom:12px}.bar i{display:block;height:100%;background:var(--ac);border-radius:3px}
+li{margin:3px 0}
+</style></head><body><main>
+<h2>⚗️ ChemDaily <small id="d"></small></h2>
+<div class="card" id="g">Loading…</div>
+</main>
+<script>
+const FALLBACK=null; // sample puzzle is loaded from puzzles/latest.json
+const $=s=>document.querySelector(s);
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g,"").trim();
+function lev(a,b){const m=[...Array(a.length+1)].map((_,i)=>[i]);for(let j=1;j<=b.length;j++)m[0][j]=j;
+ for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return m[a.length][b.length]}
+function match(q,g){g=norm(g);if(!g)return null;
+ return q.answers.find(a=>a.n.some(n=>{n=norm(n);return n==g||(g.length>4&&lev(n,g)<=1)}))||null}
+const today=new Date().toISOString().slice(0,10);
+let P,i=0,tries=2,score=0,res=[];
+const key="chem-"+today, streakKey="chem-streak";
+async function load(){
+ for(const u of ["puzzles/"+today+".json","puzzles/latest.json"]){
+  try{const r=await fetch(u);if(r.ok)return await r.json()}catch(e){}}
+}
+function show(){
+ if(i>=P.questions.length)return end();
+ const q=P.questions[i];
+ $("#g").innerHTML=`<div class="bar"><i style="width:${i*10}%"></i></div>
+ <div class="lvl">Level ${q.level} · ${q.topic} · Q${i+1}/${P.questions.length}</div>
+ <h3>${q.q}</h3><input id="a" autocomplete="off" autocapitalize="off" placeholder="Your answer…">
+ <button id="s">Submit</button> <button class="g" id="k">Skip</button>
+ <p id="m">Tries left: ${tries} · Rarer answers = more points</p>`;
+ $("#a").focus();$("#a").onkeydown=e=>e.key=="Enter"&&submit();$("#s").onclick=submit;$("#k").onclick=()=>reveal(null);
+}
+function submit(){
+ const q=P.questions[i],hit=match(q,$("#a").value);
+ if(hit)return reveal(hit);
+ tries--;if(tries<=0)return reveal(null);
+ $("#m").innerHTML=`<span class="bad">Not on the list.</span> Tries left: ${tries}`;$("#a").value="";
+}
+function reveal(hit){
+ const q=P.questions[i];if(hit)score+=hit.p;res.push(hit?(hit.p>=6?"🟩":hit.p>=3?"🟨":"🟧"):"⬛");
+ $("#g").innerHTML=`<div class="lvl">Level ${q.level} · ${q.topic}</div><h3>${q.q}</h3>
+ <p class="${hit?"ok":"bad"}">${hit?"✔ +"+hit.p+" points":"✘ No points"}</p>
+ <ul>${q.answers.map(a=>`<li>${a.n[0]} <b>(${a.p})</b></li>`).join("")}</ul>
+ <p>💡 ${q.info}</p><button id="n">${i==P.questions.length-1?"Finish":"Next"}</button>`;
+ $("#n").onclick=()=>{i++;tries=2;show()};
+}
+function end(){
+ let st=+localStorage.getItem(streakKey+"-n")||0,last=localStorage.getItem(streakKey+"-d");
+ if(last!=today){const y=new Date(Date.now()-864e5).toISOString().slice(0,10);st=last==y?st+1:1;
+  localStorage.setItem(streakKey+"-n",st);localStorage.setItem(streakKey+"-d",today);}
+ localStorage.setItem(key,JSON.stringify({score,res}));
+ const txt=`ChemDaily ${today}\n${res.join("")}\nScore: ${score}`;
+ $("#g").innerHTML=`<h3>Done! Score: ${score}</h3><p style="font-size:1.6rem">${res.join("")}</p>
+ <p>🔥 Streak: ${st} day(s)</p><button id="c">Copy result</button><p>New questions every day (UTC).</p>`;
+ $("#c").onclick=()=>navigator.clipboard.writeText(txt);
+}
+(async()=>{P=await load();if(!P){$("#g").textContent="Could not load today's puzzle.";return}
+ $("#d").textContent=P.date;
+ const done=localStorage.getItem(key);if(done&&P.date!="sample"){const d=JSON.parse(done);score=d.score;res=d.res;return end()}
+ show()})();
+</script></body></html>
